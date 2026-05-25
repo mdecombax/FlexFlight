@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>FlexFlight — Vols flexibles</title>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: #f0f4f8;
+      color: #1a202c;
+      min-height: 100vh;
+    }
+
+    header {
+      background: linear-gradient(135deg, #1a56db 0%, #0e3a8a 100%);
+      padding: 2rem 1rem 3.5rem;
+      text-align: center;
+      color: white;
+    }
+    header h1 { font-size: 2rem; font-weight: 700; letter-spacing: -0.5px; }
+    header p  { margin-top: .4rem; opacity: .8; font-size: .95rem; }
+
+    .card {
+      background: white;
+      border-radius: 16px;
+      box-shadow: 0 4px 24px rgba(0,0,0,.08);
+      padding: 2rem;
+    }
+
+    .search-card {
+      max-width: 780px;
+      margin: -1.8rem auto 2rem;
+      padding: 1.8rem 2rem;
+    }
+
+    .form-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.2rem;
+    }
+    @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+
+    .field { display: flex; flex-direction: column; gap: .4rem; }
+    .field label { font-size: .8rem; font-weight: 600; color: #64748b; text-transform: uppercase; letter-spacing: .5px; }
+
+    .field select,
+    .field input[type="date"],
+    .field input[type="number"] {
+      border: 1.5px solid #e2e8f0;
+      border-radius: 10px;
+      padding: .65rem .9rem;
+      font-size: .95rem;
+      color: #1a202c;
+      background: #f8fafc;
+      outline: none;
+      transition: border-color .15s;
+      width: 100%;
+    }
+    .field select:focus,
+    .field input:focus { border-color: #1a56db; background: white; }
+
+    .route-row {
+      display: flex;
+      gap: .8rem;
+      align-items: flex-end;
+      grid-column: 1 / -1;
+    }
+    .route-row .field { flex: 1; }
+    .swap-btn {
+      background: #f0f4f8;
+      border: none;
+      border-radius: 50%;
+      width: 38px; height: 38px;
+      cursor: pointer;
+      font-size: 1.1rem;
+      flex-shrink: 0;
+      margin-bottom: 2px;
+      transition: background .15s;
+    }
+    .swap-btn:hover { background: #dbeafe; }
+
+    .duration-row {
+      display: flex;
+      gap: .8rem;
+      align-items: flex-end;
+      grid-column: 1 / -1;
+    }
+    .duration-row .field { flex: 1; }
+    .duration-row span {
+      color: #94a3b8;
+      font-size: .9rem;
+      padding-bottom: .7rem;
+      white-space: nowrap;
+    }
+
+    .search-btn {
+      grid-column: 1 / -1;
+      background: #1a56db;
+      color: white;
+      border: none;
+      border-radius: 10px;
+      padding: .85rem;
+      font-size: 1rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: background .15s, transform .1s;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: .6rem;
+    }
+    .search-btn:hover:not(:disabled) { background: #1648c0; }
+    .search-btn:active:not(:disabled) { transform: scale(.98); }
+    .search-btn:disabled { background: #94a3b8; cursor: not-allowed; }
+
+    /* Progress */
+    .progress-wrap {
+      max-width: 780px;
+      margin: 0 auto 1.5rem;
+      display: none;
+    }
+    .progress-wrap.visible { display: block; }
+    .progress-bar-bg { background: #e2e8f0; border-radius: 99px; height: 8px; overflow: hidden; }
+    .progress-bar    { background: #1a56db; height: 100%; border-radius: 99px; width: 0%; transition: width .25s; }
+    .progress-label  { font-size: .82rem; color: #64748b; margin-top: .5rem; text-align: center; }
+    .progress-stats  { font-size: .78rem; color: #94a3b8; text-align: center; margin-top: .25rem; }
+
+    /* Results */
+    #results { max-width: 780px; margin: 0 auto 3rem; }
+
+    .summary-banner {
+      background: linear-gradient(135deg, #dcfce7, #bbf7d0);
+      border-radius: 12px;
+      padding: 1.2rem 1.6rem;
+      margin-bottom: 1.2rem;
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    .summary-banner .emoji { font-size: 2rem; }
+    .summary-banner strong { font-size: 1.5rem; color: #16a34a; }
+    .summary-banner p { color: #166534; font-size: .9rem; }
+
+    .results-meta { font-size: .85rem; color: #64748b; margin-bottom: .8rem; }
+
+    table { width: 100%; border-collapse: collapse; }
+    th {
+      text-align: left;
+      font-size: .78rem;
+      color: #64748b;
+      text-transform: uppercase;
+      letter-spacing: .4px;
+      padding: .6rem 1rem;
+      background: #f8fafc;
+      border-bottom: 1.5px solid #e2e8f0;
+    }
+    th:last-child { text-align: center; }
+
+    td {
+      padding: .75rem 1rem;
+      border-bottom: 1px solid #f1f5f9;
+      font-size: .92rem;
+      vertical-align: middle;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:first-child td { font-weight: 600; }
+    tr:hover td { background: #f8fafc; }
+
+    .price-badge {
+      display: inline-block;
+      padding: .3rem .7rem;
+      border-radius: 99px;
+      font-weight: 700;
+      font-size: .9rem;
+    }
+    .price-best  { background: #dcfce7; color: #16a34a; }
+    .price-good  { background: #dbeafe; color: #1d4ed8; }
+    .price-ok    { background: #fef9c3; color: #854d0e; }
+    .price-high  { background: #fee2e2; color: #b91c1c; }
+
+    .book-btn {
+      display: inline-block;
+      background: #1a56db;
+      color: white;
+      border: none;
+      border-radius: 8px;
+      padding: .4rem .9rem;
+      font-size: .82rem;
+      font-weight: 600;
+      text-decoration: none;
+      cursor: pointer;
+      transition: background .15s;
+      white-space: nowrap;
+    }
+    .book-btn:hover { background: #1648c0; }
+
+    .dur-pill {
+      background: #f1f5f9;
+      border-radius: 99px;
+      padding: .2rem .6rem;
+      font-size: .8rem;
+      color: #475569;
+      white-space: nowrap;
+    }
+
+    .error-box {
+      background: #fee2e2; color: #b91c1c;
+      border-radius: 10px;
+      padding: 1rem 1.4rem;
+      font-size: .9rem;
+    }
+
+    .spinner {
+      width: 18px; height: 18px;
+      border: 2.5px solid rgba(255,255,255,.4);
+      border-top-color: white;
+      border-radius: 50%;
+      animation: spin .7s linear infinite;
+      display: none;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>✈️ FlexFlight</h1>
+  <p>Trouvez le vol aller-retour le moins cher avec des dates flexibles</p>
+</header>
+
+<div class="search-card card">
+  <form id="searchForm">
+    <div class="form-grid">
+
+      <!-- Itinéraire -->
+      <div class="route-row">
+        <div class="field">
+          <label>Départ de</label>
+          <select id="origin" name="origin">
+            {% for c in cities %}
+            <option value="{{ c }}" {% if c == 'Paris' %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+        <button type="button" class="swap-btn" id="swapBtn" title="Inverser">⇄</button>
+        <div class="field">
+          <label>Destination</label>
+          <select id="dest" name="dest">
+            {% for c in cities %}
+            <option value="{{ c }}" {% if c == 'Le Cap' %}selected{% endif %}>{{ c }}</option>
+            {% endfor %}
+          </select>
+        </div>
+      </div>
+
+      <!-- Période -->
+      <div class="field">
+        <label>Partir à partir du</label>
+        <input type="date" id="periodStart" name="period_start" value="2026-06-01" min="2026-05-25" />
+      </div>
+      <div class="field">
+        <label>Partir au plus tard le</label>
+        <input type="date" id="periodEnd" name="period_end" value="2026-11-30" min="2026-05-25" />
+      </div>
+
+      <!-- Durée -->
+      <div class="duration-row">
+        <div class="field">
+          <label>Durée min (jours)</label>
+          <input type="number" id="minDays" name="min_days" value="7" min="1" max="90" />
+        </div>
+        <span style="padding-bottom:.7rem">–</span>
+        <div class="field">
+          <label>Durée max (jours)</label>
+          <input type="number" id="maxDays" name="max_days" value="21" min="1" max="90" />
+        </div>
+      </div>
+
+      <button type="submit" class="search-btn" id="searchBtn">
+        <span class="spinner" id="spinner"></span>
+        <span id="btnText">🔍 Rechercher les vols</span>
+      </button>
+
+    </div>
+  </form>
+</div>
+
+<!-- Barre de progression -->
+<div class="progress-wrap" id="progressWrap">
+  <div class="progress-bar-bg"><div class="progress-bar" id="progressBar"></div></div>
+  <p class="progress-label" id="progressLabel">Interrogation de l'API Google Flights…</p>
+  <p class="progress-stats" id="progressStats"></p>
+</div>
+
+<!-- Résultats -->
+<div id="results"></div>
+
+<script>
+  const form         = document.getElementById('searchForm');
+  const btn          = document.getElementById('searchBtn');
+  const spinner      = document.getElementById('spinner');
+  const btnText      = document.getElementById('btnText');
+  const progressWrap = document.getElementById('progressWrap');
+  const progressBar  = document.getElementById('progressBar');
+  const progressLabel= document.getElementById('progressLabel');
+  const progressStats= document.getElementById('progressStats');
+  const resultsDiv   = document.getElementById('results');
+
+  document.getElementById('swapBtn').addEventListener('click', () => {
+    const o = document.getElementById('origin');
+    const d = document.getElementById('dest');
+    [o.value, d.value] = [d.value, o.value];
+  });
+
+  function setProgress(pct, label, stats) {
+    progressWrap.classList.add('visible');
+    progressBar.style.width = pct + '%';
+    if (label) progressLabel.textContent = label;
+    if (stats !== undefined) progressStats.textContent = stats;
+  }
+
+  function hideProgress() {
+    progressBar.style.width = '100%';
+    setTimeout(() => {
+      progressWrap.classList.remove('visible');
+      progressBar.style.width = '0%';
+      progressStats.textContent = '';
+    }, 600);
+  }
+
+  function priceClass(price, minPrice) {
+    const delta = price - minPrice;
+    if (delta === 0) return 'price-best';
+    if (delta < 50)  return 'price-good';
+    if (delta < 150) return 'price-ok';
+    return 'price-high';
+  }
+
+  function formatDate(iso) {
+    const d = new Date(iso + 'T12:00:00Z');
+    return d.toLocaleDateString('fr-FR', { weekday: 'short', day: 'numeric', month: 'short' });
+  }
+
+  function renderResults(results, total) {
+    if (!results.length) {
+      resultsDiv.innerHTML = `<div class="card" style="text-align:center;padding:2rem;color:#64748b">Aucun vol trouvé pour ces critères.</div>`;
+      return;
+    }
+    const best = results[0];
+    const minP = best.price;
+    let html = `
+      <div class="summary-banner">
+        <div class="emoji">🎉</div>
+        <div>
+          <strong>${best.price} €</strong>
+          <p>${formatDate(best.dep)} → ${formatDate(best.ret)} · ${best.duration} jours ·
+             <a href="${best.link}" target="_blank" style="color:#166534;font-weight:600">Voir ce vol →</a>
+          </p>
+        </div>
+      </div>
+      <p class="results-meta">${total} combinaisons trouvées — top ${results.length} affichées</p>
+      <div class="card" style="overflow:auto">
+        <table>
+          <thead><tr>
+            <th>Départ</th><th>Retour</th><th>Durée</th><th>Prix</th><th>Réserver</th>
+          </tr></thead>
+          <tbody>
+    `;
+    for (const r of results) {
+      html += `
+        <tr>
+          <td>${formatDate(r.dep)}</td>
+          <td>${formatDate(r.ret)}</td>
+          <td><span class="dur-pill">${r.duration}j</span></td>
+          <td><span class="price-badge ${priceClass(r.price, minP)}">${r.price} €</span></td>
+          <td style="text-align:center"><a href="${r.link}" target="_blank" class="book-btn">Réserver</a></td>
+        </tr>`;
+    }
+    html += `</tbody></table></div>`;
+    resultsDiv.innerHTML = html;
+  }
+
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    btn.disabled = true;
+    spinner.style.display = 'block';
+    btnText.textContent = 'Recherche…';
+    resultsDiv.innerHTML = '';
+    setProgress(0, 'Connexion à Google Flights…', '');
+
+    const payload = {
+      origin:       document.getElementById('origin').value,
+      dest:         document.getElementById('dest').value,
+      period_start: document.getElementById('periodStart').value,
+      period_end:   document.getElementById('periodEnd').value,
+      min_days:     parseInt(document.getElementById('minDays').value),
+      max_days:     parseInt(document.getElementById('maxDays').value),
+    };
+
+    try {
+      const resp = await fetch('/search', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+
+      if (!resp.ok) {
+        const err = await resp.json();
+        resultsDiv.innerHTML = `<div class="error-box">❌ ${err.error || resp.statusText}</div>`;
+        return;
+      }
+
+      const reader  = resp.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = '';
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const lines = buffer.split('\n');
+        buffer = lines.pop();
+        for (const line of lines) {
+          if (!line.startsWith('data: ')) continue;
+          let data;
+          try { data = JSON.parse(line.slice(6)); } catch { continue; }
+
+          if (data.type === 'start') {
+            setProgress(0, `0 / ${data.total} requêtes`, '');
+          } else if (data.type === 'progress') {
+            const statsText = `${data.completed} / ${data.total} requêtes · ${data.found} tarif${data.found !== 1 ? 's' : ''} trouvé${data.found !== 1 ? 's' : ''}`;
+            setProgress(data.pct, `Analyse en cours… ${data.pct}%`, statsText);
+          } else if (data.type === 'done') {
+            hideProgress();
+            renderResults(data.results, data.total);
+          } else if (data.error) {
+            resultsDiv.innerHTML = `<div class="error-box">❌ ${data.error}</div>`;
+          }
+        }
+      }
+
+    } catch (err) {
+      hideProgress();
+      resultsDiv.innerHTML = `<div class="error-box">❌ Erreur réseau : ${err.message}</div>`;
+    } finally {
+      btn.disabled = false;
+      spinner.style.display = 'none';
+      btnText.textContent = '🔍 Rechercher les vols';
+    }
+  });
+</script>
+
+</body>
+</html>
