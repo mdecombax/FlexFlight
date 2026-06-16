@@ -1,5 +1,5 @@
 from flask import Flask, request, jsonify, render_template, Response, stream_with_context
-import urllib.parse, json, urllib.request, urllib.error, re, base64, time, random, threading
+import urllib.parse, json, urllib.request, urllib.error, re, base64, time, random, threading, os
 from datetime import date, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 
@@ -31,13 +31,16 @@ API_URL = (
 HEADERS = {
     "content-type": "application/x-www-form-urlencoded;charset=UTF-8",
     "x-same-domain": "1",
-    "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/148.0.0.0 Safari/537.36",
+    "user-agent": "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/124.0.0.0 Safari/537.36",
     "x-goog-ext-259736195-jspb": '["fr","FR","EUR",1,null,[360],null,null,1,[]]',
+    "referer": "https://www.google.com/travel/flights",
+    "origin": "https://www.google.com",
 }
 
 MAX_WORKERS = 4
 MAX_RETRIES = 4
 BASE_DELAY  = 0.4
+DEBUG = os.environ.get("FLEXFLIGHT_DEBUG") == "1"
 
 
 class AdaptiveThrottle:
@@ -101,6 +104,17 @@ def call_api_safe(orig_id, dest_id, dep_start, ret_start):
             resp = urllib.request.urlopen(req, timeout=20)
             text = resp.read().decode()
             results = [(m[0], m[1], int(m[2])) for m in re.findall(pattern, text)]
+            if not results:
+                # La réponse est arrivée (200) mais le regex n'a rien trouvé :
+                # soit Google a changé le format de réponse, soit la requête a été
+                # bloquée/redirigée (page de consentement, captcha, etc.).
+                print(
+                    f"[scraper] 0 résultat parsé pour {orig_id}->{dest_id} "
+                    f"({fmt(dep_start)}/{fmt(ret_start)}), longueur réponse={len(text)}"
+                )
+                if DEBUG:
+                    print("[scraper] début de la réponse brute :")
+                    print(text[:1500])
             throttle.ok()
             return results
         except urllib.error.HTTPError as e:
@@ -111,6 +125,11 @@ def call_api_safe(orig_id, dest_id, dep_start, ret_start):
                 time.sleep(wait)
             else:
                 print(f"HTTP {e.code}, giving up on this call")
+                if DEBUG:
+                    try:
+                        print("[scraper] corps de l'erreur :", e.read().decode()[:1500])
+                    except Exception:
+                        pass
                 return []
         except Exception as e:
             throttle.fail()
